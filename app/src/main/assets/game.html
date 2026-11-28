@@ -1,0 +1,1994 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>أثر الريح: عبور الحدود الصامتة</title>
+<style>
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --glass: rgba(12, 16, 24, 0.82);
+    --glass-strong: rgba(9, 12, 18, 0.95);
+    --border: rgba(255, 255, 255, 0.18);
+    --gold: #f5c249;
+    --gold-dim: rgba(245, 194, 73, 0.28);
+    --danger: #ef4444;
+    --warn: #f97316;
+    --ok: #22c55e;
+    --text: #f8fafc;
+    --muted: #cbd5e1;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #05070a;
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+  }
+
+  #gameCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  #speedLines {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.14s ease;
+    background: radial-gradient(circle at center, transparent 45%, rgba(255, 236, 179, 0.22) 78%, rgba(255, 255, 255, 0.4) 100%);
+    box-shadow: inset 0 0 110px rgba(245, 194, 73, 0.32);
+    z-index: 4;
+  }
+
+  #damageVignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    background: radial-gradient(circle at center, transparent 42%, rgba(239, 68, 68, 0.55) 100%);
+    z-index: 5;
+  }
+
+  #hitMarker {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: 28px;
+    height: 28px;
+    transform: translate(-50%, -50%) scale(0);
+    pointer-events: none;
+    z-index: 6;
+    transition: transform 0.08s ease;
+  }
+  #hitMarker::before, #hitMarker::after {
+    content: "";
+    position: absolute;
+    background: #ef4444;
+    box-shadow: 0 0 8px #ef4444;
+  }
+  #hitMarker::before { width: 100%; height: 3px; top: 50%; left: 0; transform: translateY(-50%) rotate(45deg); }
+  #hitMarker::after { width: 3px; height: 100%; top: 0; left: 50%; transform: translateX(-50%) rotate(45deg); }
+  #hitMarker.hit { transform: translate(-50%, -50%) scale(1.2); }
+
+  #reticle {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    transform: translate(-50%, -50%) scale(1);
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0.8;
+    transition: transform 0.1s ease, opacity 0.15s ease;
+  }
+  #reticle::before, #reticle::after {
+    content: "";
+    position: absolute;
+    background: rgba(255, 255, 255, 0.95);
+    border-radius: 2px;
+  }
+  #reticle::before { width: 2px; height: 100%; left: 50%; top: 0; transform: translateX(-50%); box-shadow: 0 0 8px rgba(0,0,0,0.9); }
+  #reticle::after { height: 2px; width: 100%; top: 50%; left: 0; transform: translateY(-50%); box-shadow: 0 0 8px rgba(0,0,0,0.9); }
+  #reticle.aiming { opacity: 1; transform: translate(-50%, -50%) scale(0.72); }
+  #reticle.recoil { transform: translate(-50%, -50%) scale(1.48); }
+
+  .hud-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  }
+
+  .top-bar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .top-left-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: auto;
+  }
+
+  .top-strip-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .top-quick-meter {
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  .mini-meter-track {
+    width: 58px;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+  }
+
+  .mini-meter-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 999px;
+    transition: width 0.12s linear;
+  }
+
+  #minimapWrap {
+    width: 102px;
+    height: 102px;
+    border-radius: 50%;
+    border: 2px solid rgba(245, 194, 73, 0.65);
+    background: rgba(8, 12, 18, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+    position: relative;
+    pointer-events: auto;
+    flex-shrink: 0;
+  }
+
+  #minimapCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .top-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    pointer-events: auto;
+    max-width: 64vw;
+    justify-content: flex-end;
+  }
+
+  .btn-pill {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .btn-pill:active { transform: scale(0.95); }
+  .btn-pill.active { border-color: var(--gold); background: rgba(245, 194, 73, 0.22); color: #fff3c4; }
+
+  .gold-badge {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(245, 194, 73, 0.5);
+    background: rgba(22, 18, 7, 0.85);
+    backdrop-filter: blur(12px);
+    color: var(--gold);
+    font-size: 13px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: auto;
+  }
+
+  #vitalsPanel {
+    width: min(290px, 78vw);
+    padding: 10px 12px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    pointer-events: auto;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+
+  #vitalsPanel.collapsed { display: none; }
+
+  .vital-row {
+    display: grid;
+    grid-template-columns: 62px 1fr 38px;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+  .vital-row:last-child { margin-bottom: 0; }
+
+  .bar-track {
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 999px;
+    transition: width 0.14s linear, background 0.2s ease;
+  }
+
+  #topStatusStrip {
+    width: 100%;
+    margin-top: 6px;
+    min-height: 32px;
+    padding: 5px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(245, 194, 73, 0.4);
+    background: rgba(10, 14, 22, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: #fff8dc;
+    font-size: 12.5px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: auto;
+  }
+
+  #alertBanner {
+    flex: 1;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #fde68a;
+  }
+
+  #progressHud {
+    width: 100%;
+    margin-top: 6px;
+    padding: 6px 12px;
+    border-radius: 12px;
+    background: var(--glass-strong);
+    border: 1px solid var(--gold-dim);
+    display: none;
+  }
+  #progressHud.show { display: block; }
+  #progressLabel { font-size: 12px; font-weight: 700; color: var(--gold); margin-bottom: 6px; text-align: center; }
+
+  .dual-controls {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9;
+  }
+
+  #moveZone {
+    position: fixed;
+    left: calc(18px + var(--safe-left));
+    bottom: calc(20px + var(--safe-bottom));
+    width: 156px;
+    height: 156px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1.5px solid rgba(255, 255, 255, 0.24);
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  #stickKnob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 62px;
+    height: 62px;
+    margin-left: -31px;
+    margin-top: -31px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.7), rgba(245, 194, 73, 0.5));
+    border: 1.5px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+  }
+
+  #lookZone {
+    position: fixed;
+    top: calc(58px + var(--safe-top));
+    right: 0;
+    width: 58vw;
+    height: calc(100vh - 190px - var(--safe-top) - var(--safe-bottom));
+    pointer-events: auto;
+    touch-action: none;
+    z-index: 7;
+  }
+
+  .action-cluster {
+    position: fixed;
+    right: calc(14px + var(--safe-right));
+    bottom: calc(18px + var(--safe-bottom));
+    display: grid;
+    grid-template-columns: repeat(3, 54px);
+    gap: 8px;
+    pointer-events: auto;
+    z-index: 10;
+  }
+
+  .act-btn {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 800;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    touch-action: none;
+    transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  .act-btn span.ico { font-size: 18px; line-height: 1; }
+  .act-btn:active, .act-btn.pressed { transform: scale(0.92); border-color: var(--gold); background: rgba(245, 194, 73, 0.28); }
+  .act-btn.primary { border-color: rgba(245, 194, 73, 0.6); background: rgba(245, 194, 73, 0.18); }
+
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 6, 12, 0.7);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 30;
+    pointer-events: auto;
+  }
+  .sheet-backdrop.open { display: flex; }
+
+  .sheet-card {
+    width: min(640px, 100%);
+    max-height: 80dvh;
+    background: #0e131d;
+    border-top-left-radius: 24px;
+    border-top-right-radius: 24px;
+    border: 1px solid var(--border);
+    padding: 16px 18px calc(20px + var(--safe-bottom));
+    overflow-y: auto;
+  }
+
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sheet-title { font-size: 17px; font-weight: 900; color: var(--gold); }
+  .close-btn { min-width: 44px; min-height: 44px; border-radius: 12px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.08); color: var(--text); font-size: 16px; font-weight: 700; cursor: pointer; }
+
+  .items-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+  .shop-item {
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .shop-item-name { font-size: 13.5px; font-weight: 800; }
+  .shop-item-desc { font-size: 11px; color: var(--muted); line-height: 1.45; }
+  .shop-item-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .price-tag { font-size: 12.5px; font-weight: 800; color: var(--gold); }
+  .small-btn { min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(245, 194, 73, 0.55); background: rgba(245, 194, 73, 0.2); color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .small-btn:disabled { opacity: 0.45; cursor: default; }
+
+  #endOverlay {
+    position: fixed; inset: 0; z-index: 45;
+    background: rgba(5, 8, 14, 0.9);
+    backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  #endOverlay.open { display: flex; }
+
+  .summary-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 14px 0 18px; text-align: right; }
+  .summary-box { padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.05); }
+  .summary-label { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .summary-val { font-size: 16px; font-weight: 900; color: var(--gold); }
+
+  #startOverlay {
+    position: fixed; inset: 0; z-index: 40;
+    background: radial-gradient(circle at 50% 30%, rgba(45, 34, 16, 0.9), rgba(5, 7, 12, 0.98));
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .start-box {
+    width: min(460px, 100%); padding: 26px 22px; border-radius: 26px;
+    background: rgba(12, 16, 26, 0.92);
+    border: 1px solid rgba(245, 194, 73, 0.4);
+    text-align: center; box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
+  }
+  .start-title { margin: 0 0 10px; font-size: 24px; font-weight: 900; color: var(--gold); }
+  .start-sub { margin: 0 0 20px; font-size: 13px; color: var(--muted); line-height: 1.65; }
+  .play-btn {
+    width: 100%; min-height: 52px; border-radius: 16px; border: none;
+    background: linear-gradient(135deg, #f5c249, #d97706);
+    color: #111; font-size: 16.5px; font-weight: 900; cursor: pointer;
+    box-shadow: 0 12px 28px rgba(245, 194, 73, 0.32);
+    transition: transform 0.12s ease;
+  }
+  .play-btn:active { transform: scale(0.97); }
+</style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div id="speedLines"></div>
+  <div id="damageVignette"></div>
+  <div id="hitMarker"></div>
+  <div id="reticle"></div>
+
+  <div class="hud-layer">
+    <div class="top-bar">
+      <div id="minimapWrap" title="خريطة الرادار المصغرة">
+        <canvas id="minimapCanvas" width="192" height="192"></canvas>
+      </div>
+
+      <div class="top-left-stack">
+        <div class="top-strip-row">
+          <button class="btn-pill active" id="toggleHudBtn" title="إظهار/إخفاء المؤشرات">📊 المؤشرات</button>
+          <div class="gold-badge" id="stageBadge">المرحلة 1/4</div>
+        </div>
+        <div class="top-strip-row" id="topMetersRow">
+          <div class="top-quick-meter" title="مستوى الماء">
+            <span>💧</span>
+            <div class="mini-meter-track"><div class="mini-meter-fill" id="topWaterBar" style="background:#38bdf8;"></div></div>
+            <span id="topWaterVal">100</span>
+          </div>
+          <div class="top-quick-meter" title="مستوى الطاقة">
+            <span>⚡</span>
+            <div class="mini-meter-track"><div class="mini-meter-fill" id="topStaminaBar" style="background:#facc15;"></div></div>
+            <span id="topStaminaVal">100</span>
+          </div>
+        </div>
+        <div id="vitalsPanel">
+          <div class="vital-row">
+            <span>الصحة</span>
+            <div class="bar-track"><div class="bar-fill" id="hpBar" style="background:#22c55e;"></div></div>
+            <span id="hpVal">100</span>
+          </div>
+          <div class="vital-row">
+            <span>الطاقة</span>
+            <div class="bar-track"><div class="bar-fill" id="staminaBar" style="background:#38bdf8;"></div></div>
+            <span id="staminaVal">100</span>
+          </div>
+          <div class="vital-row">
+            <span>الماء</span>
+            <div class="bar-track"><div class="bar-fill" id="waterBar" style="background:#3b82f6;"></div></div>
+            <span id="waterVal">100</span>
+          </div>
+          <div class="vital-row">
+            <span>الغذاء</span>
+            <div class="bar-track"><div class="bar-fill" id="foodBar" style="background:#f59e0b;"></div></div>
+            <span id="foodVal">100</span>
+          </div>
+          <div class="vital-row">
+            <span>البطارية</span>
+            <div class="bar-track"><div class="bar-fill" id="battBar" style="background:#facc15;"></div></div>
+            <span id="battVal">100%</span>
+          </div>
+          <div class="vital-row">
+            <span>الوزن</span>
+            <div class="bar-track"><div class="bar-fill" id="weightBar" style="background:#a855f7;"></div></div>
+            <span id="weightVal">0/35</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="gold-badge" id="goldBadge">🪙 0</div>
+        <button class="btn-pill active" id="soundBtn" title="تشغيل/كتم الصوت والموسيقى">🔊 الصوت</button>
+        <button class="btn-pill" id="satchelBtn">🎒 الشنتة</button>
+        <button class="btn-pill" id="shopBtn">🛒 المتجر</button>
+        <button class="btn-pill" id="nextStageBtn">⏭️ المرحلة</button>
+      </div>
+    </div>
+
+    <div id="topStatusStrip">
+      <div id="alertBanner">جاهز للاستكشاف • تتبع علامات الذهب الذهبية</div>
+      <div id="aimTelemetry">التصويب: حر</div>
+    </div>
+
+    <div id="progressHud">
+      <div id="progressLabel">جاري التنقيب...</div>
+      <div class="bar-track"><div class="bar-fill" id="progressBar" style="background:#f5c249; width:0%;"></div></div>
+    </div>
+  </div>
+
+  <div id="lookZone"></div>
+
+  <div class="dual-controls">
+    <div id="moveZone">
+      <div id="stickKnob"></div>
+    </div>
+
+    <div class="action-cluster">
+      <button class="act-btn primary" id="digBtn"><span class="ico">⛏️</span><span>تنقيب</span></button>
+      <button class="act-btn" id="aimBtn"><span class="ico">🎯</span><span>تصويب</span></button>
+      <button class="act-btn" id="fireBtn"><span class="ico">🔫</span><span>إطلاق</span></button>
+
+      <button class="act-btn" id="jumpBtn"><span class="ico">⬆️</span><span>قفز</span></button>
+      <button class="act-btn" id="sprintBtn"><span class="ico">⚡</span><span>سرعة</span></button>
+      <button class="act-btn" id="torchBtn"><span class="ico">🔦</span><span>كشاف</span></button>
+
+      <button class="act-btn" id="vehBtn"><span class="ico">🚙</span><span>مركبة</span></button>
+      <button class="act-btn" id="gatherBtn"><span class="ico">💧</span><span>تزوّد</span></button>
+      <button class="act-btn primary" id="extractBtn"><span class="ico">🔥</span><span>إخلاء</span></button>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop" id="satchelModal">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title">🎒 شنتة المعدات والعتاد</div>
+        <button class="close-btn" data-close="satchelModal">✕</button>
+      </div>
+      <div class="items-grid" id="satchelList"></div>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop" id="shopModal">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <div class="sheet-title">🛒 متجر الرحالة والمعدات</div>
+        <button class="close-btn" data-close="shopModal">✕</button>
+      </div>
+      <div class="items-grid" id="shopList"></div>
+    </div>
+  </div>
+
+  <div id="endOverlay">
+    <div class="start-box">
+      <h2 class="start-title" id="endTitle">انتهت الرحلة في الصحراء</h2>
+      <p class="start-sub" id="endSub">تم تسجيل نتائج عبورك للحدود الصامتة.</p>
+      <div class="summary-grid">
+        <div class="summary-box">
+          <div class="summary-label">الذهب المجموع</div>
+          <div class="summary-val" id="sumGold">🪙 0</div>
+        </div>
+        <div class="summary-box">
+          <div class="summary-label">المرحلة</div>
+          <div class="summary-val" id="sumStage">1 / 4</div>
+        </div>
+        <div class="summary-box">
+          <div class="summary-label">الأعداء المحايدون</div>
+          <div class="summary-val" id="sumKills">0</div>
+        </div>
+        <div class="summary-box">
+          <div class="summary-label">الوقت المستغرق</div>
+          <div class="summary-val" id="sumTime">00:00</div>
+        </div>
+      </div>
+      <button class="play-btn" id="endActionBtn">إعادة المحاولة</button>
+    </div>
+  </div>
+
+  <div id="startOverlay">
+    <div class="start-box">
+      <h2 class="start-title">أثر الريح: عبور الحدود الصامتة</h2>
+      <p class="start-sub">
+        تجربة بقاء سينمائية بمستوى الألعاب العالمية (AAA) عبر <strong>4 مراحل</strong>.<br>
+        رسومات 3D متقدمة، تأثيرات بصرية وصوتية غامرة، ذكاء اصطناعي تفاعلي للأعداء، وتحكم سلس مخصص بالكامل للهواتف الذكية وأجهزة التحكم.<br>
+        <span style="font-size:11.5px; color:#f5c249;">الموبايل: العصا اليسرى للحركة + السحب يمين الشاشة للنظر</span>
+      </p>
+      <button class="play-btn" id="startBtn">بدء الرحلة السينمائية</button>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      if (typeof THREE === "undefined") {
+        alert("تعذر تحميل محرك 3D. يرجى التحقق من الاتصال بالإنترنت.");
+        return;
+      }
+
+      const STAGES = [
+        {
+          id: 1, name: "وادي الكثبان الذهبية", goalGold: 90,
+          skyTop: 0x143f6b, skyBottom: 0xebbe87, fogColor: 0xd9a86c, fogDensity: 0.0036,
+          sunColor: 0xfff4dc, sunIntensity: 1.5, ambientColor: 0x967954, ambientIntensity: 0.75,
+          sandBase: [0.86, 0.68, 0.41], rockBase: [0.55, 0.40, 0.26], terrainAmp: 11.0, terrainFreq: 0.02,
+          goldNodes: 10, enemies: 5, drones: 1, crates: 5, ruins: 14, palms: 14, nightFactor: 0.05, windParticles: 260, waterDrainMul: 1.0
+        },
+        {
+          id: 2, name: "أطلال المعبر القديم", goalGold: 160,
+          skyTop: 0x281838, skyBottom: 0xd45f35, fogColor: 0xa14d30, fogDensity: 0.0058,
+          sunColor: 0xff925c, sunIntensity: 1.2, ambientColor: 0x73453c, ambientIntensity: 0.68,
+          sandBase: [0.69, 0.45, 0.30], rockBase: [0.35, 0.25, 0.23], terrainAmp: 14.2, terrainFreq: 0.024,
+          goldNodes: 11, enemies: 7, drones: 3, crates: 5, ruins: 24, palms: 8, nightFactor: 0.35, windParticles: 440, waterDrainMul: 1.2
+        },
+        {
+          id: 3, name: "ممر الظلال الليلي", goalGold: 240,
+          skyTop: 0x02050d, skyBottom: 0x0c1730, fogColor: 0x081022, fogDensity: 0.0074,
+          sunColor: 0x98bcff, sunIntensity: 0.58, ambientColor: 0x202f4a, ambientIntensity: 0.58,
+          sandBase: [0.23, 0.27, 0.37], rockBase: [0.14, 0.17, 0.23], terrainAmp: 16.5, terrainFreq: 0.027,
+          goldNodes: 12, enemies: 8, drones: 5, crates: 6, ruins: 22, palms: 5, nightFactor: 0.95, windParticles: 320, waterDrainMul: 0.95
+        },
+        {
+          id: 4, name: "الحدود الصامتة: القلعة", goalGold: 340,
+          skyTop: 0x1a080f, skyBottom: 0xa4261f, fogColor: 0x541b1a, fogDensity: 0.0055,
+          sunColor: 0xff6848, sunIntensity: 1.32, ambientColor: 0x582828, ambientIntensity: 0.68,
+          sandBase: [0.58, 0.33, 0.25], rockBase: [0.23, 0.15, 0.15], terrainAmp: 18.0, terrainFreq: 0.029,
+          goldNodes: 14, enemies: 10, drones: 6, crates: 6, ruins: 30, palms: 4, nightFactor: 0.5, windParticles: 500, waterDrainMul: 1.35
+        }
+      ];
+
+      class SoundEngine {
+        constructor() {
+          this.enabled = true;
+          this.ctx = null;
+          this.master = null;
+          this.droneOsc1 = null;
+          this.droneOsc2 = null;
+          this.engineOsc = null;
+          this.engineGain = null;
+          this.initialized = false;
+        }
+        init() {
+          if (this.initialized) return;
+          try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AC();
+            this.master = this.ctx.createGain();
+            this.master.gain.value = this.enabled ? 0.55 : 0;
+            this.master.connect(this.ctx.destination);
+
+            const bSize = this.ctx.sampleRate * 2;
+            const nBuf = this.ctx.createBuffer(1, bSize, this.ctx.sampleRate);
+            const data = nBuf.getChannelData(0);
+            let last = 0;
+            for (let i = 0; i < bSize; i++) {
+              const w = Math.random() * 2 - 1;
+              data[i] = (last + 0.02 * w) / 1.02;
+              last = data[i];
+            }
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = nBuf;
+            noise.loop = true;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = "bandpass";
+            filter.frequency.value = 320;
+            const wGain = this.ctx.createGain();
+            wGain.gain.value = 0.22;
+            noise.connect(filter);
+            filter.connect(wGain);
+            wGain.connect(this.master);
+            noise.start();
+
+            this.droneOsc1 = this.ctx.createOscillator();
+            this.droneOsc2 = this.ctx.createOscillator();
+            const dFilter = this.ctx.createBiquadFilter();
+            const dGain = this.ctx.createGain();
+            this.droneOsc1.type = "triangle";
+            this.droneOsc2.type = "sine";
+            this.droneOsc1.frequency.value = 73.42;
+            this.droneOsc2.frequency.value = 110.0;
+            dFilter.type = "lowpass";
+            dFilter.frequency.value = 250;
+            dGain.gain.value = 0.065;
+            this.droneOsc1.connect(dFilter);
+            this.droneOsc2.connect(dFilter);
+            dFilter.connect(dGain);
+            dGain.connect(this.master);
+            this.droneOsc1.start();
+            this.droneOsc2.start();
+
+            this.engineOsc = this.ctx.createOscillator();
+            this.engineOsc.type = "sawtooth";
+            this.engineOsc.frequency.value = 50;
+            const eFilter = this.ctx.createBiquadFilter();
+            eFilter.type = "lowpass";
+            eFilter.frequency.value = 180;
+            this.engineGain = this.ctx.createGain();
+            this.engineGain.gain.value = 0;
+            this.engineOsc.connect(eFilter);
+            eFilter.connect(this.engineGain);
+            this.engineGain.connect(this.master);
+            this.engineOsc.start();
+
+            this.initialized = true;
+          } catch (_) {
+            this.initialized = false;
+          }
+        }
+        resume() {
+          if (!this.initialized) this.init();
+          if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        }
+        toggle() {
+          this.enabled = !this.enabled;
+          if (this.master && this.ctx) {
+            this.master.gain.setTargetAtTime(this.enabled ? 0.55 : 0, this.ctx.currentTime, 0.05);
+          }
+          return this.enabled;
+        }
+        setStageTone(idx) {
+          if (!this.initialized || !this.droneOsc1) return;
+          const r = [73.42, 65.41, 58.27, 55.0][idx] || 73.42;
+          const f = [110.0, 98.0, 87.31, 82.41][idx] || 110.0;
+          this.droneOsc1.frequency.setTargetAtTime(r, this.ctx.currentTime, 0.4);
+          this.droneOsc2.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.4);
+        }
+        updateEngine(active, ratio) {
+          if (!this.initialized || !this.engineGain) return;
+          const t = this.ctx.currentTime;
+          if (active && this.enabled) {
+            this.engineGain.gain.setTargetAtTime(0.09 + ratio * 0.08, t, 0.08);
+            this.engineOsc.frequency.setTargetAtTime(50 + ratio * 80, t, 0.08);
+          } else {
+            this.engineGain.gain.setTargetAtTime(0, t, 0.08);
+          }
+        }
+        tone(type, f1, f2, dur, vol) {
+          if (!this.enabled || !this.initialized) return;
+          const t = this.ctx.currentTime;
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = type;
+          o.frequency.setValueAtTime(f1, t);
+          o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+          g.gain.setValueAtTime(vol, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          o.connect(g);
+          g.connect(this.master);
+          o.start(t);
+          o.stop(t + dur + 0.02);
+        }
+        playShot(enemy = false) { this.tone(enemy ? "square" : "sawtooth", enemy ? 260 : 450, 50, 0.16, enemy ? 0.14 : 0.28); }
+        playHit() { this.tone("sine", 1000, 1500, 0.08, 0.18); }
+        playDig() { this.tone("triangle", 240 + Math.random() * 60, 80, 0.1, 0.18); }
+        playDamage() { this.tone("sawtooth", 150, 40, 0.24, 0.28); }
+        playChime(f = 560) { this.tone("sine", f, f * 1.4, 0.18, 0.16); }
+        playGold() {
+          if (!this.enabled || !this.initialized) return;
+          [880, 1174, 1568, 2093].forEach((freq, i) => {
+            setTimeout(() => this.tone("sine", freq, freq * 1.05, 0.22, 0.16), i * 60);
+          });
+        }
+      }
+      const sound = new SoundEngine();
+
+      const WORLD_SIZE = 440;
+      const HALF_WORLD = WORLD_SIZE * 0.5 - 16;
+
+      const state = {
+        running: false,
+        paused: false,
+        stageIndex: 0,
+        gold: 0,
+        stageGold: 0,
+        kills: 0,
+        elapsed: 0,
+        hp: 100,
+        maxHp: 100,
+        stamina: 100,
+        water: 100,
+        food: 100,
+        battery: 100,
+        weight: 0,
+        maxWeight: 35,
+        ammo: 48,
+        maxAmmo: 70,
+        rifleDmg: 38,
+        pickPower: 1.0,
+        bagLevel: 1,
+        torchOn: false,
+        aiming: false,
+        sprinting: false,
+        inVehicle: false,
+        diggingNode: null,
+        digProgress: 0,
+        extractProgress: 0,
+        alertTimer: 0,
+        damageFlash: 0,
+        recoilAmount: 0,
+        fireCooldown: 0,
+        satchel: { waterFlask: 2, ration: 2, medkit: 1, batteryPack: 1 }
+      };
+
+      const SHOP_CATALOG = [
+        { id: "waterFlask", name: "💧 قارورة ماء نقية", desc: "تستعيد +45 من الماء فوراً.", price: 25, type: "consumable", weight: 2 },
+        { id: "ration", name: "🥫 حصة طعام صحراوية", desc: "تستعيد +45 غذاء و +20 طاقة.", price: 30, type: "consumable", weight: 2 },
+        { id: "medkit", name: "🩹 حقيبة إسعاف", desc: "تعالج +55 من الصحة فوراً.", price: 45, type: "consumable", weight: 3 },
+        { id: "batteryPack", name: "🔋 بطارية طاقة شمسية", desc: "تشحن بطارية الكشاف +70%.", price: 35, type: "consumable", weight: 2 },
+        { id: "ammoBox", name: "🔫 ذخيرة بندقية (+24)", desc: "تضيف 24 طلقة لبندقيتك.", price: 35, type: "instant" },
+        { id: "pickUpgrade", name: "⛏️ معول تنقيب مقوى", desc: "يزيد سرعة التنقيب +45%.", price: 75, type: "upgrade", maxLevel: 4, level: 1 },
+        { id: "rifleUpgrade", name: "🎯 سبطانة قنص مطورة", desc: "يزيد ضرر الطلقة +15.", price: 95, type: "upgrade", maxLevel: 4, level: 1 },
+        { id: "bagUpgrade", name: "🎒 حقيبة رحالة موسعة", desc: "يرفع سعة الوزن القصوى +15.", price: 80, type: "upgrade", maxLevel: 4, level: 1 }
+      ];
+
+      function recalcWeight() {
+        let w = 0;
+        w += state.satchel.waterFlask * 2;
+        w += state.satchel.ration * 2;
+        w += state.satchel.medkit * 3;
+        w += state.satchel.batteryPack * 2;
+        w += Math.floor(state.stageGold * 0.04);
+        state.weight = Math.min(state.maxWeight + 15, w);
+      }
+
+      function setBanner(msg, duration = 4) {
+        ui.alertBanner.textContent = msg;
+        state.alertTimer = duration;
+      }
+
+      const renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 700);
+      camera.rotation.order = "YXZ";
+      scene.add(camera);
+
+      const hemiLight = new THREE.HemisphereLight(0xffe9d0, 0x473824, 0.78);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff3dc, 1.5);
+      sunLight.position.set(120, 150, 90);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 20;
+      sunLight.shadow.camera.far = 380;
+      const scd = 145;
+      sunLight.shadow.camera.left = -scd;
+      sunLight.shadow.camera.right = scd;
+      sunLight.shadow.camera.top = scd;
+      sunLight.shadow.camera.bottom = -scd;
+      scene.add(sunLight);
+
+      const torchLight = new THREE.SpotLight(0xfff6dc, 0, 95, Math.PI / 4.8, 0.45, 1.3);
+      torchLight.position.set(0.22, -0.15, 0);
+      torchLight.target.position.set(0, -0.2, -18);
+      camera.add(torchLight);
+      camera.add(torchLight.target);
+
+      const skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          topColor: { value: new THREE.Color(0x143f6b) },
+          bottomColor: { value: new THREE.Color(0xebbe87) }
+        },
+        vertexShader: `varying vec3 vWorldPos; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+        fragmentShader: `uniform vec3 topColor; uniform vec3 bottomColor; varying vec3 vWorldPos; void main(){ float h = normalize(vWorldPos).y; gl_FragColor = vec4(mix(bottomColor, topColor, pow(max(h, 0.0), 0.55)), 1.0); }`
+      });
+      const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(520, 24, 16), skyMat);
+      scene.add(skyMesh);
+
+      const starGeo = new THREE.BufferGeometry();
+      const starPos = new Float32Array(500 * 3);
+      for (let i = 0; i < 500; i++) {
+        const th = Math.random() * Math.PI * 2;
+        const ph = Math.acos(Math.random() * 0.85 + 0.15);
+        starPos[i * 3] = 440 * Math.sin(ph) * Math.cos(th);
+        starPos[i * 3 + 1] = 440 * Math.cos(ph);
+        starPos[i * 3 + 2] = 440 * Math.sin(ph) * Math.sin(th);
+      }
+      starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+      const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, transparent: true, opacity: 0 });
+      const starsMesh = new THREE.Points(starGeo, starMat);
+      scene.add(starsMesh);
+
+      const gunGroup = new THREE.Group();
+      const gunMetal = new THREE.MeshStandardMaterial({ color: 0x1a212d, metalness: 0.82, roughness: 0.28 });
+      const gunWood = new THREE.MeshStandardMaterial({ color: 0x654020, roughness: 0.65 });
+      const gunGold = new THREE.MeshStandardMaterial({ color: 0xf5c249, metalness: 0.88, roughness: 0.22 });
+
+      const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.48), gunMetal);
+      const gunBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.46, 10), gunMetal);
+      gunBarrel.rotation.x = Math.PI / 2;
+      gunBarrel.position.set(0, 0.03, -0.44);
+      const gunStock = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.12, 0.22), gunWood);
+      gunStock.position.set(0, -0.02, 0.28);
+      const gunScope = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.22, 12), gunMetal);
+      gunScope.rotation.x = Math.PI / 2;
+      gunScope.position.set(0, 0.095, -0.05);
+      const gunAccent = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.025, 0.14), gunGold);
+      gunAccent.position.set(0, 0.02, -0.1);
+      const muzzleFlash = new THREE.Mesh(
+        new THREE.ConeGeometry(0.08, 0.26, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffd875, transparent: true, opacity: 0 })
+      );
+      muzzleFlash.rotation.x = -Math.PI / 2;
+      muzzleFlash.position.set(0, 0.03, -0.76);
+
+      gunGroup.add(gunBody, gunBarrel, gunStock, gunScope, gunAccent, muzzleFlash);
+      gunGroup.position.set(0.28, -0.25, -0.45);
+      camera.add(gunGroup);
+
+      const stageGroup = new THREE.Group();
+      scene.add(stageGroup);
+
+      let currentStageCfg = STAGES[0];
+      let terrainSeed = 1.0;
+      const oasisCenter = new THREE.Vector3();
+      const extractCenter = new THREE.Vector3();
+      let extractRingMesh = null;
+      let extractBeamMesh = null;
+      let vehicle = null;
+      let goldNodes = [];
+      let crates = [];
+      let enemies = [];
+      let obstacles = [];
+      let windSystem = null;
+
+      const player = {
+        pos: new THREE.Vector3(0, 5, 0),
+        vel: new THREE.Vector3(),
+        yaw: 0,
+        pitch: 0,
+        bobTimer: 0
+      };
+
+      function getTerrainHeight(x, z) {
+        const cfg = currentStageCfg;
+        const f = cfg.terrainFreq;
+        const s = terrainSeed;
+        const w1 = Math.sin(x * f + s) * Math.cos(z * f * 0.9 - s);
+        const w2 = Math.sin((x + z) * f * 1.9 + s * 2.1) * 0.45;
+        const w3 = Math.cos(x * f * 3.7 - z * f * 3.1) * 0.18;
+        let h = (w1 + w2 + w3) * cfg.terrainAmp;
+
+        const dStart = Math.hypot(x, z);
+        if (dStart < 28) h *= Math.max(0.12, dStart / 28);
+
+        const dOasis = Math.hypot(x - oasisCenter.x, z - oasisCenter.z);
+        if (dOasis < 24) {
+          const factor = Math.max(0, 1 - dOasis / 24);
+          h = h * (1 - factor) - 1.3 * factor;
+        }
+        const dExt = Math.hypot(x - extractCenter.x, z - extractCenter.z);
+        if (dExt < 22) {
+          const factor = Math.max(0, 1 - dExt / 22);
+          h = h * (1 - factor) + 2.4 * factor;
+        }
+        return h;
+      }
+
+      function clearStage() {
+        while (stageGroup.children.length > 0) stageGroup.remove(stageGroup.children[0]);
+        goldNodes = [];
+        crates = [];
+        enemies = [];
+        obstacles = [];
+        vehicle = null;
+        windSystem = null;
+      }
+
+      function createPalm(x, z) {
+        const y = getTerrainHeight(x, z);
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4728, roughness: 0.9 });
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f7a38, roughness: 0.75, side: THREE.DoubleSide });
+        let py = 0;
+        const lean = (Math.random() - 0.5) * 0.35;
+        for (let i = 0; i < 5; i++) {
+          const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.26 - i * 0.03, 0.32 - i * 0.03, 1.45, 7), trunkMat);
+          seg.position.set(lean * i * 0.35, py + 0.72, 0);
+          seg.castShadow = true;
+          g.add(seg);
+          py += 1.38;
+        }
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2;
+          const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.5, 5), leafMat);
+          leaf.position.set(lean * 1.4 + Math.cos(a) * 1.25, py - 0.1, Math.sin(a) * 1.25);
+          leaf.rotation.z = -Math.PI / 2.6;
+          leaf.rotation.y = -a;
+          leaf.castShadow = true;
+          g.add(leaf);
+        }
+        stageGroup.add(g);
+      }
+
+      function createRuinOrRock(x, z, isRuin) {
+        const y = getTerrainHeight(x, z);
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        let radius = 2.4;
+        if (isRuin) {
+          const sMat = new THREE.MeshStandardMaterial({ color: currentStageCfg.nightFactor > 0.6 ? 0x3b4254 : 0x8b7355, roughness: 0.92 });
+          const h = 4.8 + Math.random() * 6.5;
+          const w = 2.1 + Math.random() * 2.1;
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), sMat);
+          pillar.position.y = h * 0.45;
+          pillar.rotation.y = Math.random() * Math.PI;
+          pillar.castShadow = true;
+          pillar.receiveShadow = true;
+          g.add(pillar);
+          if (Math.random() > 0.4) {
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(w * 2.2, 1.0, w * 0.75), sMat);
+            beam.position.set(w * 0.5, h * 0.85, 0);
+            beam.rotation.z = (Math.random() - 0.5) * 0.18;
+            beam.castShadow = true;
+            g.add(beam);
+          }
+          radius = w * 0.68;
+        } else {
+          const rMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(...currentStageCfg.rockBase), roughness: 0.95, flatShading: true });
+          const s = 1.5 + Math.random() * 2.8;
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rMat);
+          rock.position.y = s * 0.45;
+          rock.scale.set(1.2, 0.8 + Math.random() * 0.5, 1.1);
+          rock.rotation.set(Math.random(), Math.random(), Math.random());
+          rock.castShadow = true;
+          rock.receiveShadow = true;
+          g.add(rock);
+          radius = s * 0.85;
+        }
+        stageGroup.add(g);
+        obstacles.push({ x, z, r: radius });
+      }
+
+      function createGoldNode(x, z, amount) {
+        const y = getTerrainHeight(x, z);
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        const oreMat = new THREE.MeshStandardMaterial({ color: 0xf5c249, emissive: 0x9c6508, emissiveIntensity: 0.7, metalness: 0.88, roughness: 0.18 });
+        for (let i = 0; i < 4; i++) {
+          const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.5 + Math.random() * 0.4, 0), oreMat);
+          crystal.position.set((Math.random() - 0.5) * 1.3, 0.3 + Math.random() * 0.35, (Math.random() - 0.5) * 1.3);
+          crystal.rotation.set(Math.random(), Math.random(), Math.random());
+          crystal.castShadow = true;
+          g.add(crystal);
+        }
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.12, 0.45, 14, 8, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xf5c249, transparent: true, opacity: 0.2, side: THREE.DoubleSide })
+        );
+        beam.position.y = 7;
+        g.add(beam);
+        stageGroup.add(g);
+        goldNodes.push({ mesh: g, beam, x, y, z, amount, collected: false });
+      }
+
+      function createCrate(x, z) {
+        const y = getTerrainHeight(x, z);
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 1.0, 1.4),
+          new THREE.MeshStandardMaterial({ color: 0x2b5c8f, roughness: 0.65 })
+        );
+        box.position.y = 0.5;
+        box.castShadow = true;
+        g.add(box);
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(1.44, 0.2, 1.44),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        stripe.position.y = 0.6;
+        g.add(stripe);
+        stageGroup.add(g);
+        crates.push({ mesh: g, x, y, z, opened: false });
+      }
+
+      function createVehicle(x, z) {
+        const y = getTerrainHeight(x, z);
+        const g = new THREE.Group();
+        g.position.set(x, y + 0.7, z);
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc28538, metalness: 0.4, roughness: 0.55 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b2029, roughness: 0.8 });
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0x67b8de, transparent: true, opacity: 0.55, metalness: 0.9 });
+
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.8, 4.2), bodyMat);
+        chassis.position.y = 0.45;
+        chassis.castShadow = true;
+        g.add(chassis);
+
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.8, 2.0), glassMat);
+        cabin.position.set(0, 1.15, -0.15);
+        g.add(cabin);
+
+        const wheels = [];
+        const wGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.4, 14);
+        wGeo.rotateZ(Math.PI / 2);
+        [[-1.2, 0.05, -1.4], [1.2, 0.05, -1.4], [-1.2, 0.05, 1.4], [1.2, 0.05, 1.4]].forEach(([wx, wy, wz]) => {
+          const w = new THREE.Mesh(wGeo, darkMat);
+          w.position.set(wx, wy, wz);
+          w.castShadow = true;
+          g.add(w);
+          wheels.push(w);
+        });
+
+        const hl = new THREE.SpotLight(0xfff1c4, 0, 90, Math.PI / 4, 0.4, 1.3);
+        hl.position.set(0, 0.8, -2.1);
+        hl.target.position.set(0, 0.2, -18);
+        g.add(hl);
+        g.add(hl.target);
+
+        stageGroup.add(g);
+        vehicle = { mesh: g, wheels, headLight: hl, yaw: 0, speed: 0 };
+      }
+
+      function createEnemy(x, z, isDrone) {
+        const y = getTerrainHeight(x, z);
+        const g = new THREE.Group();
+        g.position.set(x, isDrone ? y + 4.2 : y, z);
+        if (isDrone) {
+          const core = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), new THREE.MeshStandardMaterial({ color: 0x262d3d, metalness: 0.8, roughness: 0.25 }));
+          core.castShadow = true; g.add(core);
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff3333 }));
+          eye.position.set(0, 0, 0.55); g.add(eye);
+        } else {
+          const cMat = new THREE.MeshStandardMaterial({ color: currentStageCfg.id >= 3 ? 0x2b1d24 : 0x5c3728, roughness: 0.85 });
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.52, 1.4, 8), cMat);
+          body.position.y = 0.8; body.castShadow = true; g.add(body);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), cMat);
+          head.position.y = 1.75; head.castShadow = true; g.add(head);
+          const visor = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.1, 0.2), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
+          visor.position.set(0, 1.77, 0.22); g.add(visor);
+        }
+        stageGroup.add(g);
+
+        const waypoints = [];
+        for (let w = 0; w < 3; w++) {
+          const wa = Math.random() * Math.PI * 2;
+          const wr = 12 + Math.random() * 26;
+          waypoints.push(new THREE.Vector3(x + Math.cos(wa) * wr, 0, z + Math.sin(wa) * wr));
+        }
+
+        const maxHp = isDrone ? 65 + currentStageCfg.id * 15 : 80 + currentStageCfg.id * 20;
+        enemies.push({
+          mesh: g, isDrone, hp: maxHp, maxHp,
+          speed: isDrone ? 8.0 : 4.8 + currentStageCfg.id * 0.4,
+          fireTimer: 1.4 + Math.random() * 1.8,
+          state: 'patrol',
+          waypoints,
+          wpIndex: 0,
+          alive: true
+        });
+      }
+
+      function buildStage(idx) {
+        clearStage();
+        state.stageIndex = idx;
+        currentStageCfg = STAGES[idx];
+        terrainSeed = 1.7 + idx * 3.13;
+        state.stageGold = 0;
+        state.diggingNode = null;
+        state.digProgress = 0;
+        state.extractProgress = 0;
+
+        skyMat.uniforms.topColor.value.setHex(currentStageCfg.skyTop);
+        skyMat.uniforms.bottomColor.value.setHex(currentStageCfg.skyBottom);
+        scene.fog = new THREE.FogExp2(currentStageCfg.fogColor, currentStageCfg.fogDensity);
+        sunLight.color.setHex(currentStageCfg.sunColor);
+        sunLight.intensity = currentStageCfg.sunIntensity;
+        hemiLight.color.setHex(currentStageCfg.ambientColor);
+        hemiLight.intensity = currentStageCfg.ambientIntensity;
+        starMat.opacity = currentStageCfg.nightFactor;
+
+        const oAng = idx * 1.4 + 0.7;
+        oasisCenter.set(Math.cos(oAng) * 58, 0, Math.sin(oAng) * 58);
+        const eAng = oAng + Math.PI * 0.88;
+        extractCenter.set(Math.cos(eAng) * 145, 0, Math.sin(eAng) * 145);
+
+        const segs = 100;
+        const tGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, segs, segs);
+        tGeo.rotateX(-Math.PI / 2);
+        const pos = tGeo.attributes.position;
+        const colors = new Float32Array(pos.count * 3);
+        const [sr, sg, sb] = currentStageCfg.sandBase;
+        const [rr, rg, rb] = currentStageCfg.rockBase;
+
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i);
+          const vz = pos.getZ(i);
+          const vy = getTerrainHeight(vx, vz);
+          pos.setY(i, vy);
+          const dOasis = Math.hypot(vx - oasisCenter.x, vz - oasisCenter.z);
+          if (dOasis < 16) {
+            const b = 1 - dOasis / 16;
+            colors[i * 3] = sr * (1 - b) + 0.22 * b;
+            colors[i * 3 + 1] = sg * (1 - b) + 0.48 * b;
+            colors[i * 3 + 2] = sb * (1 - b) + 0.22 * b;
+          } else {
+            const sm = Math.min(1, Math.max(0, (vy + 4) / (currentStageCfg.terrainAmp * 1.6)));
+            colors[i * 3] = sr * (1 - sm) + rr * sm;
+            colors[i * 3 + 1] = sg * (1 - sm) + rg * sm;
+            colors[i * 3 + 2] = sb * (1 - sm) + rb * sm;
+          }
+        }
+        tGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+        tGeo.computeVertexNormals();
+
+        const terrainMesh = new THREE.Mesh(tGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.04 }));
+        terrainMesh.receiveShadow = true;
+        stageGroup.add(terrainMesh);
+
+        const oY = getTerrainHeight(oasisCenter.x, oasisCenter.z);
+        const waterMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(10, 24),
+          new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x075985, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.65 })
+        );
+        waterMesh.rotation.x = -Math.PI / 2;
+        waterMesh.position.set(oasisCenter.x, oY + 0.3, oasisCenter.z);
+        stageGroup.add(waterMesh);
+
+        const eY = getTerrainHeight(extractCenter.x, extractCenter.z);
+        extractRingMesh = new THREE.Mesh(
+          new THREE.RingGeometry(5.5, 6.2, 24),
+          new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })
+        );
+        extractRingMesh.rotation.x = -Math.PI / 2;
+        extractRingMesh.position.set(extractCenter.x, eY + 0.15, extractCenter.z);
+        stageGroup.add(extractRingMesh);
+
+        extractBeamMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(5.5, 5.5, 30, 24, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+        );
+        extractBeamMesh.position.set(extractCenter.x, eY + 15, extractCenter.z);
+        stageGroup.add(extractBeamMesh);
+
+        for (let i = 0; i < currentStageCfg.palms; i++) {
+          const a = (i / currentStageCfg.palms) * Math.PI * 2 + Math.random() * 0.3;
+          const r = 5 + Math.random() * 9;
+          createPalm(oasisCenter.x + Math.cos(a) * r, oasisCenter.z + Math.sin(a) * r);
+        }
+
+        for (let i = 0; i < currentStageCfg.ruins; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 18 + Math.random() * 150;
+          createRuinOrRock(Math.cos(a) * r, Math.sin(a) * r, i % 2 === 0);
+        }
+
+        for (let i = 0; i < currentStageCfg.goldNodes; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 25 + Math.random() * 155;
+          const amt = Math.floor(currentStageCfg.goalGold / currentStageCfg.goldNodes * (0.8 + Math.random() * 0.4));
+          createGoldNode(Math.cos(a) * r, Math.sin(a) * r, Math.max(12, amt));
+        }
+
+        for (let i = 0; i < currentStageCfg.crates; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 20 + Math.random() * 140;
+          createCrate(Math.cos(a) * r, Math.sin(a) * r);
+        }
+
+        createVehicle(12, 12);
+        player.pos.set(0, getTerrainHeight(0, 0) + 2, 0);
+
+        for (let i = 0; i < currentStageCfg.enemies; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 45 + Math.random() * 120;
+          createEnemy(Math.cos(a) * r, Math.sin(a) * r, false);
+        }
+        for (let i = 0; i < currentStageCfg.drones; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 50 + Math.random() * 130;
+          createEnemy(Math.cos(a) * r, Math.sin(a) * r, true);
+        }
+
+        const pGeo = new THREE.BufferGeometry();
+        const pCount = currentStageCfg.windParticles;
+        const pPos = new Float32Array(pCount * 3);
+        for (let i = 0; i < pCount * 3; i += 3) {
+          pPos[i] = (Math.random() - 0.5) * WORLD_SIZE;
+          pPos[i + 1] = Math.random() * 45;
+          pPos[i + 2] = (Math.random() - 0.5) * WORLD_SIZE;
+        }
+        pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+        const pMat = new THREE.PointsMaterial({ color: currentStageCfg.fogColor, size: 0.8, transparent: true, opacity: 0.65 });
+        windSystem = new THREE.Points(pGeo, pMat);
+        stageGroup.add(windSystem);
+
+        ui.stageBadge.textContent = `المرحلة ${idx + 1}/4`;
+        sound.setStageTone(idx);
+        setBanner(`بدأت المرحلة ${idx + 1}: ${currentStageCfg.name} • ${currentStageCfg.subtitle || ''}`);
+      }
+
+      const input = { x: 0, y: 0, aim: false, fire: false, sprint: false, jump: false, torch: false, dig: false, veh: false, gather: false, extract: false };
+
+      let moveTouchId = null;
+      let moveCenter = { x: 0, y: 0 };
+      let lookTouchId = null;
+      let lastLookX = 0, lastLookY = 0;
+
+      ui.moveZone.addEventListener("pointerdown", (e) => {
+        if (moveTouchId !== null) return;
+        moveTouchId = e.pointerId;
+        const rect = ui.moveZone.getBoundingClientRect();
+        moveCenter.x = rect.left + rect.width / 2;
+        moveCenter.y = rect.top + rect.height / 2;
+        updateJoystick(e.clientX, e.clientY);
+        ui.moveZone.setPointerCapture(e.pointerId);
+      });
+      ui.moveZone.addEventListener("pointermove", (e) => {
+        if (e.pointerId === moveTouchId) updateJoystick(e.clientX, e.clientY);
+      });
+      ui.moveZone.addEventListener("pointerup", (e) => {
+        if (e.pointerId === moveTouchId) {
+          moveTouchId = null; input.x = 0; input.y = 0;
+          ui.stickKnob.style.transform = `translate(0px, 0px)`;
+        }
+      });
+      ui.moveZone.addEventListener("pointercancel", (e) => {
+        if (e.pointerId === moveTouchId) {
+          moveTouchId = null; input.x = 0; input.y = 0;
+          ui.stickKnob.style.transform = `translate(0px, 0px)`;
+        }
+      });
+
+      function updateJoystick(cx, cy) {
+        const dx = cx - moveCenter.x;
+        const dy = cy - moveCenter.y;
+        const dist = Math.hypot(dx, dy);
+        const maxR = 50;
+        const angle = Math.atan2(dy, dx);
+        const clamped = Math.min(dist, maxR);
+        const kx = Math.cos(angle) * clamped;
+        const ky = Math.sin(angle) * clamped;
+        ui.stickKnob.style.transform = `translate(${kx}px, ${ky}px)`;
+        input.x = kx / maxR;
+        input.y = ky / maxR;
+      }
+
+      ui.lookZone.addEventListener("pointerdown", (e) => {
+        if (lookTouchId !== null) return;
+        lookTouchId = e.pointerId;
+        lastLookX = e.clientX;
+        lastLookY = e.clientY;
+        ui.lookZone.setPointerCapture(e.pointerId);
+      });
+      ui.lookZone.addEventListener("pointermove", (e) => {
+        if (e.pointerId === lookTouchId) {
+          const dx = e.clientX - lastLookX;
+          const dy = e.clientY - lastLookY;
+          lastLookX = e.clientX;
+          lastLookY = e.clientY;
+          player.yaw -= dx * 0.0032;
+          player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - dy * 0.0032));
+        }
+      });
+      ui.lookZone.addEventListener("pointerup", (e) => {
+        if (e.pointerId === lookTouchId) lookTouchId = null;
+      });
+      ui.lookZone.addEventListener("pointercancel", (e) => {
+        if (e.pointerId === lookTouchId) lookTouchId = null;
+      });
+
+      const bindBtn = (el, prop) => {
+        if (!el) return;
+        el.addEventListener("pointerdown", (e) => { input[prop] = true; el.classList.add("pressed"); e.stopPropagation(); });
+        el.addEventListener("pointerup", (e) => { input[prop] = false; el.classList.remove("pressed"); e.stopPropagation(); });
+        el.addEventListener("pointercancel", (e) => { input[prop] = false; el.classList.remove("pressed"); e.stopPropagation(); });
+      };
+
+      bindBtn(ui.aimBtn, "aim");
+      bindBtn(ui.fireBtn, "fire");
+      bindBtn(ui.jumpBtn, "jump");
+      bindBtn(ui.sprintBtn, "sprint");
+      bindBtn(ui.torchBtn, "torch");
+      bindBtn(ui.digBtn, "dig");
+      bindBtn(ui.vehBtn, "veh");
+      bindBtn(ui.gatherBtn, "gather");
+      bindBtn(ui.extractBtn, "extract");
+
+      const keys = {};
+      window.addEventListener("keydown", (e) => { keys[e.code] = true; });
+      window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+      window.addEventListener("mousemove", (e) => {
+        if (!state.running || state.paused) return;
+        if (document.pointerLockElement === document.body || e.buttons === 1) {
+          player.yaw -= e.movementX * 0.0024;
+          player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - e.movementY * 0.0024));
+        }
+      });
+
+      function pollGamepads() {
+        const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+        for (const gp of gamepads) {
+          if (!gp) continue;
+          const lx = gp.axes[0] || 0;
+          const ly = gp.axes[1] || 0;
+          if (Math.abs(lx) > 0.1 || Math.abs(ly) > 0.1) {
+            input.x = lx; input.y = ly;
+          }
+          const rx = gp.axes[2] || gp.axes[4] || 0;
+          const ry = gp.axes[3] || gp.axes[5] || 0;
+          if (Math.abs(rx) > 0.1 || Math.abs(ry) > 0.1) {
+            player.yaw -= rx * 0.05;
+            player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - ry * 0.05));
+          }
+          if (gp.buttons[0] && gp.buttons[0].pressed) input.jump = true; else input.jump = false;
+          if (gp.buttons[7] && gp.buttons[7].pressed) input.fire = true; else input.fire = false;
+          if (gp.buttons[6] && gp.buttons[6].pressed) input.aim = true; else input.aim = false;
+          if (gp.buttons[3] && gp.buttons[3].pressed) doDigging();
+          if (gp.buttons[2] && gp.buttons[2].pressed) toggleTorch();
+        }
+      }
+
+      function toggleTorch() {
+        if (state.battery <= 0) { setBanner("⚠️ بطارية الكشاف فارغة!"); return; }
+        state.torchOn = !state.torchOn;
+        ui.torchBtn.classList.toggle("active", state.torchOn);
+        setBanner(state.torchOn ? "🔦 تم تشغيل الكشاف" : "🔦 تم إطفاء الكشاف");
+      }
+
+      function toggleVehicle() {
+        if (!vehicle) return;
+        const dist = player.pos.distanceTo(vehicle.mesh.position);
+        if (!state.inVehicle && dist > 7.5) { setBanner("⚠️ المركبة بعيدة عنك"); return; }
+        state.inVehicle = !state.inVehicle;
+        ui.vehBtn.classList.toggle("active", state.inVehicle);
+        setBanner(state.inVehicle ? "🚙 صعدت إلى المركبة" : "🚶 ترجلت من المركبة");
+      }
+
+      function doDigging() {
+        if (state.diggingNode) return;
+        let nearest = null;
+        let minD = 5.5;
+        goldNodes.forEach(node => {
+          if (!node.collected) {
+            const d = player.pos.distanceTo(node.mesh.position);
+            if (d < minD) { minD = d; nearest = node; }
+          }
+        });
+        if (!nearest) { setBanner("⚠️ لا يوجد عرق ذهب قريباً للتنقيب"); return; }
+        state.diggingNode = nearest;
+        state.digProgress = 0;
+        ui.progressHud.classList.add("show");
+        ui.progressLabel.textContent = "⛏️ جاري التنقيب عن الذهب...";
+        sound.playDig();
+      }
+
+      function doGather() {
+        const dOasis = player.pos.distanceTo(oasisCenter);
+        if (dOasis < 14) {
+          state.water = Math.min(100, state.water + 50);
+          sound.playChime(620);
+          setBanner("💧 تم تزويد الماء من الواحة بنجاح!");
+          return;
+        }
+        let nearestCrate = null;
+        let minD = 5.0;
+        crates.forEach(c => {
+          if (!c.opened) {
+            const d = player.pos.distanceTo(c.mesh.position);
+            if (d < minD) { minD = d; nearestCrate = c; }
+          }
+        });
+        if (nearestCrate) {
+          nearestCrate.opened = true;
+          nearestCrate.mesh.visible = false;
+          const foundGold = 35 + Math.floor(Math.random() * 45);
+          state.gold += foundGold;
+          state.stageGold += foundGold;
+          state.ammo = Math.min(state.maxAmmo, state.ammo + 18);
+          sound.playGold();
+          setBanner(`📦 فتحت صندوق إمداد وعثرت على 🪙 ${foundGold} ذهب وذخيرة!`);
+          recalcWeight();
+          return;
+        }
+        setBanner("⚠️ لست قرب واحة أو صندوق إمداد");
+      }
+
+      function doExtract() {
+        const dExt = player.pos.distanceTo(extractCenter);
+        if (dExt > 9) { setBanner("⚠️ أنت لست في منطقة الإخلاء بعد"); return; }
+        if (state.stageGold < currentStageCfg.goalGold) {
+          setBanner(`⚠️ لم تبلغ هدف الذهب (${state.stageGold}/${currentStageCfg.goalGold})`);
+          return;
+        }
+        ui.progressHud.classList.add("show");
+        ui.progressLabel.textContent = "🔥 جاري إطلاق إشارة الإخلاء...";
+        state.extractProgress = 0;
+      }
+
+      ui.satchelBtn.addEventListener("click", () => { renderSatchel(); ui.satchelModal.classList.add("open"); });
+      ui.shopBtn.addEventListener("click", () => { renderShop(); ui.shopModal.classList.add("open"); });
+      ui.nextStageBtn.addEventListener("click", () => {
+        if (state.stageIndex < STAGES.length - 1) buildStage(state.stageIndex + 1);
+        else endGame(true);
+      });
+      document.querySelectorAll(".close-btn").forEach(btn => {
+        btn.addEventListener("click", () => { ui.satchelModal.classList.remove("open"); ui.shopModal.classList.remove("open"); });
+      });
+
+      function renderSatchel() {
+        recalcWeight();
+        ui.satchelList.innerHTML = `
+          <div class="shop-item"><div class="shop-item-name">💧 قوارير الماء</div><div class="shop-item-desc">العدد: ${state.satchel.waterFlask}</div><button class="small-btn" onclick="useItem('waterFlask')">استخدام</button></div>
+          <div class="shop-item"><div class="shop-item-name">🥫 حصص الطعام</div><div class="shop-item-desc">العدد: ${state.satchel.ration}</div><button class="small-btn" onclick="useItem('ration')">استخدام</button></div>
+          <div class="shop-item"><div class="shop-item-name">🩹 حقائب الإسعاف</div><div class="shop-item-desc">العدد: ${state.satchel.medkit}</div><button class="small-btn" onclick="useItem('medkit')">استخدام</button></div>
+          <div class="shop-item"><div class="shop-item-name">🔋 بطاريات الطاقة</div><div class="shop-item-desc">العدد: ${state.satchel.batteryPack}</div><button class="small-btn" onclick="useItem('batteryPack')">استخدام</button></div>
+        `;
+      }
+
+      window.useItem = function(key) {
+        if (state.satchel[key] <= 0) { setBanner("⚠️ لا توجد وحدات متاحة"); return; }
+        state.satchel[key]--;
+        if (key === "waterFlask") { state.water = Math.min(100, state.water + 45); setBanner("💧 شربت الماء واستعدت حيويتك"); sound.playChime(580); }
+        if (key === "ration") { state.food = Math.min(100, state.food + 45); state.stamina = Math.min(100, state.stamina + 15); setBanner("🥫 تناولت الحصة الغذائية"); sound.playChime(640); }
+        if (key === "medkit") { state.hp = Math.min(state.maxHp, state.hp + 50); setBanner("🩹 استخدمت حقيبة الإسعاف"); sound.playChime(720); }
+        if (key === "batteryPack") { state.battery = Math.min(100, state.battery + 65); setBanner("🔋 شحنت بطارية الكشاف"); sound.playChime(780); }
+        renderSatchel();
+      };
+
+      function renderShop() {
+        ui.shopList.innerHTML = SHOP_CATALOG.map(item => `
+          <div class="shop-item">
+            <div><div class="shop-item-name">${item.name}</div><div class="shop-item-desc">${item.desc}</div></div>
+            <div class="shop-item-foot"><span class="price-tag">🪙 ${item.price}</span><button class="small-btn" onclick="buyItem('${item.id}')">شراء</button></div>
+          </div>
+        `).join("");
+      }
+
+      window.buyItem = function(id) {
+        const item = SHOP_CATALOG.find(i => i.id === id);
+        if (!item || state.gold < item.price) { setBanner("⚠️ رصيد الذهب غير كافٍ"); return; }
+        state.gold -= item.price;
+        sound.playGold();
+        if (item.type === "consumable") state.satchel[item.id]++;
+        else if (id === "ammoBox") state.ammo = Math.min(state.maxAmmo, state.ammo + 24);
+        else if (id === "pickUpgrade") state.pickPower += 0.35;
+        else if (id === "rifleUpgrade") state.rifleDmg += 14;
+        else if (id === "bagUpgrade") state.maxWeight += 15;
+        recalcWeight();
+        renderShop();
+        setBanner(`🛒 اشتريت ${item.name}`);
+      };
+
+      let clock = new THREE.Clock();
+
+      function startGame() {
+        sound.resume();
+        state.running = true;
+        state.paused = false;
+        state.elapsed = 0;
+        state.gold = 0;
+        state.kills = 0;
+        state.hp = 100;
+        state.stamina = 100;
+        state.water = 100;
+        state.food = 100;
+        state.battery = 100;
+        ui.startOverlay.style.display = "none";
+        ui.endOverlay.classList.remove("open");
+        buildStage(0);
+        clock.start();
+      }
+
+      ui.startBtn.addEventListener("click", startGame);
+      ui.endActionBtn.addEventListener("click", startGame);
+      ui.soundBtn.addEventListener("click", () => {
+        const active = sound.toggle();
+        ui.soundBtn.classList.toggle("active", active);
+        ui.soundBtn.textContent = active ? "🔊 الصوت" : "🔇 صامت";
+      });
+      ui.toggleHudBtn.addEventListener("click", () => {
+        ui.vitalsPanel.classList.toggle("collapsed");
+        ui.toggleHudBtn.classList.toggle("active");
+      });
+
+      function endGame(victory) {
+        state.running = false;
+        ui.endOverlay.classList.add("open");
+        ui.endTitle.textContent = victory ? "🏆 تم عبور الحدود الصامتة بنجاح!" : "💀 انتهت الرحلة (نفدت حيوية البقاء)";
+        ui.endSub.textContent = victory ? "لقد أتممت المراحل الأربع وتغلبت على قسوة الصحراء." : "توفيت في قسوة الرمال المتحركة والدوريات المسلحة.";
+        ui.sumGold.textContent = `🪙 ${state.gold}`;
+        ui.sumStage.textContent = `${state.stageIndex + 1} / 4`;
+        ui.sumKills.textContent = `${state.kills}`;
+        const mins = Math.floor(state.elapsed / 60).toString().padStart(2, '0');
+        const secs = Math.floor(state.elapsed % 60).toString().padStart(2, '0');
+        ui.sumTime.textContent = `${mins}:${secs}`;
+      }
+
+      function fireWeapon() {
+        if (state.ammo <= 0) { setBanner("⚠️ نفدت الذخيرة!"); return; }
+        if (state.fireCooldown > 0) return;
+        state.ammo--;
+        state.fireCooldown = 0.2;
+        state.recoilAmount = 1.0;
+        sound.playShot(false);
+
+        muzzleFlash.material.opacity = 0.95;
+        setTimeout(() => muzzleFlash.material.opacity = 0, 70);
+
+        const hm = document.getElementById("hitMarker");
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+        const enemyMeshes = enemies.filter(e => e.alive).map(e => e.mesh);
+        const hits = ray.intersectObjects(enemyMeshes, true);
+        if (hits.length > 0) {
+          const hitMesh = hits[0].object;
+          const enemy = enemies.find(e => e.mesh === hitMesh || e.mesh.children.includes(hitMesh));
+          if (enemy && enemy.alive) {
+            enemy.hp -= state.rifleDmg;
+            enemy.state = 'chase';
+            sound.playHit();
+            hm.classList.add("hit");
+            setTimeout(() => hm.classList.remove("hit"), 100);
+
+            if (enemy.hp <= 0) {
+              enemy.alive = false;
+              enemy.mesh.visible = false;
+              state.kills++;
+              state.gold += 25;
+              state.stageGold += 25;
+              sound.playGold();
+              setBanner("🎯 تم تحييد تهديد صحراوي (+25 ذهب)");
+            }
+          }
+        }
+      }
+
+      function update(dt) {
+        if (!state.running || state.paused) return;
+        pollGamepads();
+        state.elapsed += dt;
+
+        if (state.alertTimer > 0) {
+          state.alertTimer -= dt;
+          if (state.alertTimer <= 0) ui.alertBanner.textContent = `المرحلة ${state.stageIndex + 1}: ${currentStageCfg.name}`;
+        }
+
+        const drain = dt * 0.035 * currentStageCfg.waterDrainMul;
+        state.water = Math.max(0, state.water - drain);
+        state.food = Math.max(0, state.food - dt * 0.025);
+        if (state.torchOn) {
+          state.battery = Math.max(0, state.battery - dt * 0.45);
+          torchLight.intensity = (state.battery / 100) * 3.4;
+          if (state.battery <= 0) { state.torchOn = false; ui.torchBtn.classList.remove("active"); }
+        } else {
+          torchLight.intensity = 0;
+        }
+
+        if (state.water <= 5 || state.food <= 5) {
+          state.hp = Math.max(0, state.hp - dt * 2.5);
+          sound.playDamage();
+        }
+        if (state.hp <= 0) { endGame(false); return; }
+
+        state.aiming = input.aim;
+        ui.reticle.classList.toggle("aiming", state.aiming);
+        camera.fov = THREE.MathUtils.lerp(camera.fov, state.aiming ? 46 : 68, dt * 12);
+        camera.updateProjectionMatrix();
+
+        if (state.recoilAmount > 0) {
+          state.recoilAmount = Math.max(0, state.recoilAmount - dt * 6);
+          ui.reticle.classList.add("recoil");
+        } else {
+          ui.reticle.classList.remove("recoil");
+        }
+        if (input.fire) fireWeapon();
+        if (state.fireCooldown > 0) state.fireCooldown -= dt;
+
+        const moveDir = new THREE.Vector3();
+        const fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
+        const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
+
+        let stickX = input.x;
+        let stickY = input.y;
+        if (keys["KeyW"] || keys["ArrowUp"]) stickY = -1;
+        if (keys["KeyS"] || keys["ArrowDown"]) stickY = 1;
+        if (keys["KeyA"] || keys["ArrowLeft"]) stickX = -1;
+        if (keys["KeyD"] || keys["ArrowRight"]) stickX = 1;
+
+        moveDir.addScaledVector(fwd, -stickY).addScaledVector(right, stickX);
+        moveDir.clampLength(0, 1);
+
+        state.sprinting = (input.sprint || keys["ShiftLeft"]) && state.stamina > 15 && stickY < -0.2;
+        if (state.sprinting) {
+          state.stamina = Math.max(0, state.stamina - dt * 24);
+          ui.speedLines.style.opacity = "1";
+        } else {
+          state.stamina = Math.min(100, state.stamina + dt * 14);
+          ui.speedLines.style.opacity = "0";
+        }
+
+        const speed = (state.inVehicle ? 27 : (state.sprinting ? 9.8 : 6.0)) * (state.weight > state.maxWeight ? 0.72 : 1.0);
+
+        if (state.inVehicle && vehicle) {
+          if (moveDir.length() > 0.05) {
+            vehicle.speed = THREE.MathUtils.lerp(vehicle.speed, speed, dt * 3);
+            vehicle.yaw = player.yaw;
+          } else {
+            vehicle.speed *= 0.92;
+          }
+          const vDelta = fwd.clone().multiplyScalar(-vehicle.speed * dt);
+          vehicle.mesh.position.add(vDelta);
+          vehicle.mesh.position.y = getTerrainHeight(vehicle.mesh.position.x, vehicle.mesh.position.z) + 0.6;
+          vehicle.mesh.rotation.y = player.yaw;
+          player.pos.copy(vehicle.mesh.position).add(new THREE.Vector3(0, 1.2, 0));
+          sound.updateEngine(true, Math.abs(vehicle.speed) / 27);
+        } else {
+          sound.updateEngine(false, 0);
+          player.pos.addScaledVector(moveDir, speed * dt);
+          const groundY = getTerrainHeight(player.pos.x, player.pos.z) + 1.75;
+          player.pos.y = THREE.MathUtils.lerp(player.pos.y, groundY, dt * 14);
+
+          // تأثير اهتزاز الكاميرا السلس عند المشي (Weapon Bobbing)
+          if (moveDir.length() > 0.1) {
+            player.bobTimer += dt * (state.sprinting ? 14 : 9);
+            camera.position.y += Math.sin(player.bobTimer) * 0.045;
+            gunGroup.position.y = -0.25 + Math.cos(player.bobTimer * 2) * 0.02;
+          } else {
+            gunGroup.position.y = THREE.MathUtils.lerp(gunGroup.position.y, -0.25, dt * 8);
+          }
+        }
+
+        player.pos.x = Math.max(-HALF_WORLD, Math.min(HALF_WORLD, player.pos.x));
+        player.pos.z = Math.max(-HALF_WORLD, Math.min(HALF_WORLD, player.pos.z));
+
+        camera.position.copy(player.pos);
+        camera.rotation.set(player.pitch, player.yaw, 0);
+
+        // التنقيب
+        if (state.diggingNode && !state.diggingNode.collected) {
+          state.digProgress += dt * 0.6 * state.pickPower;
+          ui.progressBar.style.width = `${Math.min(100, state.digProgress * 100)}%`;
+          if (state.digProgress >= 1.0) {
+            state.diggingNode.collected = true;
+            state.diggingNode.mesh.visible = false;
+            const found = state.diggingNode.amount;
+            state.gold += found;
+            state.stageGold += found;
+            sound.playGold();
+            setBanner(`⛏️ أنجزت التنقيب وعثرت على 🪙 ${found} ذهب!`);
+            ui.progressHud.classList.remove("show");
+            state.diggingNode = null;
+            recalcWeight();
+            if (state.stageGold >= currentStageCfg.goalGold) {
+              setBanner("🔥 بلغت هدف المرحلة! توجه إلى منطقة الإخلاء الأخضر.");
+            }
+          }
+        }
+
+        // الإخلاء
+        if (state.extractProgress > 0 || input.extract) {
+          const dExt = player.pos.distanceTo(extractCenter);
+          if (dExt <= 9 && state.stageGold >= currentStageCfg.goalGold) {
+            state.extractProgress += dt * 0.45;
+            ui.progressBar.style.width = `${Math.min(100, state.extractProgress * 100)}%`;
+            if (state.extractProgress >= 1.0) {
+              ui.progressHud.classList.remove("show");
+              if (state.stageIndex < STAGES.length - 1) {
+                setBanner(`🎉 اكتمل الإخلاء بنجاح! الانتقال للمرحلة التالية...`);
+                setTimeout(() => buildStage(state.stageIndex + 1), 1200);
+              } else {
+                endGame(true);
+              }
+              state.extractProgress = 0;
+            }
+          }
+        }
+
+        // الذكاء الاصطناعي المتقدم وتفادي العوائق
+        enemies.forEach(en => {
+          if (!en.alive) return;
+          const dist = en.mesh.position.distanceTo(player.pos);
+
+          if (dist < 40) en.state = 'chase';
+          else if (dist < 70 && en.state === 'patrol') en.state = 'alert';
+          else if (dist > 90 && en.state === 'chase') en.state = 'patrol';
+
+          let targetPos = new THREE.Vector3();
+          if (en.state === 'chase' || en.state === 'alert') {
+            targetPos.copy(player.pos);
+          } else {
+            const wp = en.waypoints[en.wpIndex];
+            if (en.mesh.position.distanceTo(wp) < 4) {
+              en.wpIndex = (en.wpIndex + 1) % en.waypoints.length;
+            }
+            targetPos.copy(en.waypoints[en.wpIndex]);
+          }
+
+          const moveVec = targetPos.clone().sub(en.mesh.position);
+          moveVec.y = 0;
+          moveVec.normalize();
+
+          obstacles.forEach(obs => {
+            const obsPos = new THREE.Vector3(obs.x, 0, obs.z);
+            const toObs = obsPos.clone().sub(en.mesh.position);
+            toObs.y = 0;
+            const dObs = toObs.length();
+            if (dObs < obs.r + 5.5) {
+              const avoid = toObs.clone().normalize().multiplyScalar(-(obs.r + 5.5 - dObs));
+              moveVec.add(avoid);
+            }
+          });
+
+          moveVec.normalize();
+          const curSpeed = en.state === 'chase' ? en.speed * 1.35 : en.speed * 0.75;
+          en.mesh.position.addScaledVector(moveVec, curSpeed * dt);
+          en.mesh.position.y = getTerrainHeight(en.mesh.position.x, en.mesh.position.z) + (en.isDrone ? 4.2 : 0);
+
+          if (moveVec.lengthSq() > 0.001) {
+            const lookAtTarget = en.mesh.position.clone().add(moveVec);
+            en.mesh.lookAt(lookAtTarget);
+          }
+
+          if (en.state === 'chase' && dist < 32) {
+            en.fireTimer -= dt;
+            if (en.fireTimer <= 0) {
+              en.fireTimer = 1.5 + Math.random() * 1.3;
+              sound.playShot(true);
+              state.hp -= 12;
+              sound.playDamage();
+              ui.damageVignette.style.opacity = "0.88";
+              setTimeout(() => ui.damageVignette.style.opacity = "0", 160);
+              if (state.hp <= 0) endGame(false);
+            }
+          }
+        });
+
+        ui.topWaterBar.style.width = `${state.water}%`;
+        ui.topWaterVal.textContent = Math.round(state.water);
+        ui.topStaminaBar.style.width = `${state.stamina}%`;
+        ui.topStaminaVal.textContent = Math.round(state.stamina);
+        ui.hpBar.style.width = `${state.hp}%`;
+        ui.hpVal.textContent = Math.round(state.hp);
+        ui.staminaBar.style.width = `${state.stamina}%`;
+        ui.staminaVal.textContent = Math.round(state.stamina);
+        ui.waterBar.style.width = `${state.water}%`;
+        ui.waterVal.textContent = Math.round(state.water);
+        ui.foodBar.style.width = `${state.food}%`;
+        ui.foodVal.textContent = Math.round(state.food);
+        ui.battBar.style.width = `${state.battery}%`;
+        ui.battVal.textContent = `${Math.round(state.battery)}%`;
+        ui.weightBar.style.width = `${(state.weight / state.maxWeight) * 100}%`;
+        ui.weightVal.textContent = `${state.weight}/${state.maxWeight}`;
+        ui.goldBadge.textContent = `🪙 ${state.gold} (${state.stageGold}/${currentStageCfg.goalGold})`;
+
+        drawMinimap();
+      }
+
+      function drawMinimap() {
+        const w = ui.minimap.width;
+        const h = ui.minimap.height;
+        minimapCtx.clearRect(0, 0, w, h);
+        minimapCtx.save();
+        minimapCtx.translate(w / 2, h / 2);
+        minimapCtx.rotate(-player.yaw);
+
+        const scale = 0.55;
+        const oDx = (oasisCenter.x - player.pos.x) * scale;
+        const oDy = (oasisCenter.z - player.pos.z) * scale;
+        minimapCtx.fillStyle = "#38bdf8";
+        minimapCtx.beginPath(); minimapCtx.arc(oDx, oDy, 5, 0, Math.PI * 2); minimapCtx.fill();
+
+        const eDx = (extractCenter.x - player.pos.x) * scale;
+        const eDy = (extractCenter.z - player.pos.z) * scale;
+        minimapCtx.fillStyle = "#22c55e";
+        minimapCtx.beginPath(); minimapCtx.arc(eDx, eDy, 6, 0, Math.PI * 2); minimapCtx.fill();
+
+        goldNodes.forEach(node => {
+          if (!node.collected) {
+            const ndx = (node.x - player.pos.x) * scale;
+            const ndy = (node.z - player.pos.z) * scale;
+            minimapCtx.fillStyle = "#f5c249";
+            minimapCtx.fillRect(ndx - 2, ndy - 2, 4, 4);
+          }
+        });
+
+        enemies.forEach(en => {
+          if (en.alive) {
+            const edx = (en.mesh.position.x - player.pos.x) * scale;
+            const edy = (en.mesh.position.z - player.pos.z) * scale;
+            minimapCtx.fillStyle = en.state === 'chase' ? "#ff2222" : "#ef4444";
+            minimapCtx.fillRect(edx - 2.5, edy - 2.5, 5, 5);
+          }
+        });
+
+        minimapCtx.fillStyle = "#ffffff";
+        minimapCtx.beginPath();
+        minimapCtx.moveTo(0, -6);
+        minimapCtx.lineTo(-4, 5);
+        minimapCtx.lineTo(4, 5);
+        minimapCtx.closePath();
+        minimapCtx.fill();
+
+        minimapCtx.restore();
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        update(dt);
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animate();
+    })();
+  </script>
+</body>
+</html>

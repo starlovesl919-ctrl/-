@@ -1,0 +1,6 @@
+{
+  "name": "أثر الريح",
+  "description": "لعبة بقاء واستكشاف ثلاثية الأبعاد عبر الحدود الصحراوية",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
